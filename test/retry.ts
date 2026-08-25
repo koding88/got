@@ -225,6 +225,34 @@ test('respects 413 Retry-After', withServer, async (t, server, got) => {
 	t.true(Number(body) >= retryAfterOn413 * 1000);
 });
 
+test('respects 413 Retry-After of 0 seconds without exponential delay', withServer, async (t, server, got) => {
+	let attempts = 0;
+	const startTime = Date.now();
+	server.get('/', (_request, response) => {
+		attempts++;
+		if (attempts === 1) {
+			response.writeHead(413, {
+				'Retry-After': '0',
+			});
+			response.end('rate-limited');
+			return;
+		}
+
+		response.writeHead(200);
+		response.end('ok');
+	});
+
+	const {statusCode, body} = await got({
+		retry: {
+			limit: 1,
+		},
+	});
+	t.is(statusCode, 200);
+	t.is(body, 'ok');
+	t.is(attempts, 2);
+	t.true(Date.now() - startTime < 800);
+});
+
 test('respects 413 Retry-After with RFC-1123 timestamp', withServer, async (t, server, got) => {
 	let lastTried413TimestampAccess: string;
 	server.get('/', (_request, response) => {
